@@ -1,0 +1,23 @@
+# User snapshots, NAV caches, local journal and exports
+/data/
+**/series/
+*.gz
+*.csv
+*.tmp
+*.log
+*.zip
+*.bak
+.env
+.env.*
+*.pem
+*.key
+*.pfx
+*.p12
+*.db
+*.sqlite*
+/research/*.html
+node_modules/
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>见微 · 基金筛选</title>
+<link rel="stylesheet" href="/style.css">
+<link rel="icon" href="data:,">
+</head>
+<body>
+<header><div class="wrap bar">
+  <a class="brand" href="#home"><span class="logo"><i></i><i></i><i></i></span>见微<span>基金</span></a>
+  <nav><button data-page="home" class="on">基金筛选</button><button data-page="watch">跟踪策略 <b id="watchCount"></b></button><button data-page="saved">我的自选 <b id="savedCount"></b></button><button data-page="compare">基金对比 <b id="compareCount"></b></button></nav>
+  <div class="search"><span data-icon="search"></span><input id="search" type="search" placeholder="搜索代码、名称或简拼" autocomplete="off"><div id="matches" hidden></div></div>
+</div></header>
+<main class="wrap">
+  <div class="heading"><div><h1 id="title">基金筛选</h1><div id="meta">正在读取本地基金库…</div></div>
+    <div class="actions"><button id="refresh"><span data-icon="sync"></span>更新净值</button><button id="agent" class="primary"><span data-icon="spark"></span>Agent 策略</button></div>
+  </div>
+  <div id="notice" hidden></div>
+  <div id="screen" hidden>
+    <section class="card filters" id="filters">
+      <div class="filterrow"><label>基金类型</label><div class="options" id="groups"></div></div>
+      <div class="filterrow"><label>筛选条件</label>
+        <div class="options criteria">
+          <select id="subtype" aria-label="细分类别"></select>
+          <select id="age" aria-label="成立年限"><option value="0">成立年限不限</option><option value="1">成立满 1 年</option><option value="3">成立满 3 年</option><option value="5">成立满 5 年</option></select>
+          <select id="share" aria-label="份额类别"><option value="全部">全部份额</option><option value="A">A 类份额</option><option value="C">C 类份额</option></select>
+          <div class="field"><span>近 1 年 ≥</span><input type="number" id="minimum" placeholder="不限" min="-100" max="500" step="1" aria-label="近一年最低收益率"><span>%</span></div>
+          <button id="reset" class="plain"><span data-icon="reset"></span>重置</button>
+        </div>
+      </div>
+      <div class="filterrow"><label>评分策略</label><div class="options" id="strategies"></div>
+      <button id="method" class="plain"><span data-icon="info"></span>评分说明</button></div>
+    </section>
+    <section class="card results">
+      <div class="tabletop"><div><h2 id="listTitle">筛选结果</h2><span id="count"></span></div>
+      <div><input id="keyword" type="search" placeholder="在结果中查找" aria-label="在结果中查找">
+      <button id="export"><span data-icon="down"></span>导出 CSV</button></div></div>
+      <div class="scroll"><table><thead id="thead"></thead><tbody id="tbody"></tbody></table></div>
+      <div class="pager" id="pages"></div>
+    </section>
+  </div>
+  <div id="comparison" hidden></div>
+  <div id="watch" hidden></div>
+  <footer>见微只是一个选基金的小项目，并不是真正的量化交易软件。它不接入交易账户，也不会自动买卖。<br>数据来自 <a href="https://fund.eastmoney.com/data/fundranking.html" target="_blank" rel="noopener">天天基金</a> · 收益按历史净值统计，同类分只衡量历史表现。申购状态与费率请在销售平台核对。</footer>
+</main>
+<div id="tray" hidden></div>
+<dialog id="dialog"><button id="close" aria-label="关闭">×</button><div id="body"></div></dialog>
+<div role="status" id="toast" hidden></div>
+<script type="module" src="/app.mjs"></script>
+</body></html>
