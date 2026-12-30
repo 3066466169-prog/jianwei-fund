@@ -7,7 +7,7 @@ import {supplement} from '../market.mjs';
 import {decision} from '../ui/value.mjs';
 
 const fund={code:'000000',date:'2025-01-03',nav:1.01,returns:[1]};
-const state={code:fund.code,date:fund.date,nav:fund.nav,status:'已持有',liquidity:'暂不确定',buy:0,sell:null};
+const state={code:fund.code,date:fund.date,nav:fund.nav,status:'已持有',liquidity:'暂不确定',buy:0,sell:null,horizon:10,additional:false};
 
 test('筛选权重必须合计为 100',()=>{
   assert.deepEqual(validate(defaultRule),defaultRule);
@@ -38,13 +38,13 @@ test('只补齐能同时核对相邻两天净值和涨幅的记录',()=>{
 });
 
 test('没有分档时不编造概率，状态不同给出不同选项',()=>{
-  const value=estimate(null,fund,state);
+  const value=estimate([],fund,state);
   assert(value.unavailable);
   for(const status of ['未持有','已持有','定投中']){
     const p={...state,status};
     const d=decision(p,value,'较高',true);
     assert(guidance(p,{value,short:{level:'较高'},alert:true}).allowed.includes(d.action));
-    assert.match(d.action,{'未持有':/观望/,'已持有':/加仓/,'定投中':/定投/}[status]);
+    assert.match(d.action,{'未持有':/^不买入$/,'已持有':/加仓/,'定投中':/定投/}[status]);
   }
 });
 

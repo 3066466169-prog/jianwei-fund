@@ -1,4 +1,6 @@
 import {prepareSeries,signals,dot} from './model.mjs';
+import {liveFeature,excluded} from './entry-features.mjs';
+import equity from './equity-risk.json' with {type:'json'};
 
 export const designs=[
   {id:'trend',name:'短期动量',target:'后续 10 期净值上涨',gate:'近 20 期上涨',cols:[0,1,2,3,4,5,6,10]},
@@ -13,15 +15,15 @@ export function project(model,x){
 }
 export const predict=(model,x)=>logistic(dot(model.weights,project(model,x)));
 
-export function future(data,t){
-  if(t+11>=data.wealth.length || data.streak[t+11]<12)return null;
+export function future(data,t,h=10){
+  if(t+h+1>=data.wealth.length || data.streak[t+h+1]<h+2)return null;
   const base=data.wealth[t+1];
   let peak=base,dd=0;
-  for(let i=t+2;i<=t+11;i++){
+  for(let i=t+2;i<=t+h+1;i++){
     peak=Math.max(peak,data.wealth[i]);
     dd=Math.min(dd,data.wealth[i]/peak-1);
   }
-  return {gain:data.wealth[t+11]/base-1,dd};
+  return {gain:data.wealth[t+h+1]/base-1,dd};
 }
 
 function localPath(points){
@@ -32,9 +34,17 @@ function localPath(points){
 }
 
 export function evaluateFund(fund,points,pack){
+  if(fund.type==='股票型'&&fund.share==='A'&&equity.passed&&!excluded.test(fund.name)){
+    const x=liveFeature(fund,points);
+    if(!x)return {unavailable:'需要 121 个连续有效净值。'};
+    const band=equity.cut.filter(c=>x.vol>=c).length;
+    return {version:'stock-vol-1',date:fund.date,category:fund.type,scope:'2021–2023 年成立的股票型 A 类 · 按 20 期波动分档',
+      band,level:['较低','中等','较高'][band],target:'后续 10 期内最大回撤达到 5%',
+      bins:equity.check.map(({events,n})=>({events,n,rate:+(100*events/n).toFixed(1)}))};
+  }
   const group=pack.groups.find(g=>g.type===fund.type);
   if(!group || !['A',group.checkShare].includes(fund.share) || /港股|恒生|香港|海外|沪港深/.test(fund.name))
-    return {unavailable:'目前覆盖股票指数 A / C 类和偏股混合 A 类，排除部分跨市场产品。'};
+    return {unavailable:'覆盖部分股票指数 A/C、偏股混合 A 和股票型 A。'};
   const model=group.models.find(m=>m.id==='risk' && m.passed);
   if(!model?.bands)return {unavailable:'风险模型尚未通过历史检验。'};
   if(points.at(-1)?.[0]!==fund.date || Math.abs(points.at(-1)[1]-fund.nav)>0.00011)
@@ -57,15 +67,18 @@ export function evaluateFund(fund,points,pack){
 }
 
 export function settle(points,report){
-  if(!report.facts?.short?.level)return null;
+  if(!report.facts?.short?.level&&!report.facts?.value?.signal)return null;
+  const h=report.profile?.horizon===60?60:10;
   const {calendar,data}=localPath(points);
   const i=calendar.indexOf(report.facts.date);
   if(i<0)return {state:'历史范围不足'};
   const done=calendar.length-i-2;
-  if(done<10)return {state:'等待净值',remaining:11-(calendar.length-1-i)};
-  const outcome=future(data,i);
+  if(done<h)return {state:'等待净值',remaining:h-done};
+  const outcome=future(data,i,h);
   if(!outcome)return {state:'区间数据异常'};
-  return {state:'已到期',entry:calendar[i+1],exit:calendar[i+11],
+  const net=report.facts.value?.net&&report.profile?
+    +(((1+outcome.gain)*(1-report.profile.sell/100)/(1+report.profile.buy/100)-1)*100).toFixed(2):null;
+  return {state:'已到期',entry:calendar[i+1],exit:calendar[i+1+h],net,
     gain:+(100*outcome.gain).toFixed(2),dd:+(100*outcome.dd).toFixed(2),
-    occurred:outcome.dd<=-0.05};
+    occurred:outcome.dd<=-0.05,shortOccurred:future(data,i)?.dd<=-0.05};
 }

@@ -2,7 +2,7 @@ import {mkdir,readFile,writeFile} from 'node:fs/promises';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {gzipSync,gunzipSync} from 'node:zlib';
 
-const category=process.argv.includes('--extra')?'./extra/':process.argv.includes('--transfer')?'./transfer/':process.argv.includes('--mixed')?'./mixed/':'./';
+const category=process.argv.includes('--equity')?'./equity/':process.argv.includes('--extra')?'./extra/':process.argv.includes('--transfer')?'./transfer/':process.argv.includes('--mixed')?'./mixed/':'./';
 const folder=new URL(category+'series/',import.meta.url);
 await mkdir(folder,{recursive:true});
 // Freeze the research universe so later changes to the live screener cannot affect the test.

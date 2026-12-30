@@ -3,7 +3,8 @@ import {readFile} from 'node:fs/promises';
 import {spawn} from 'node:child_process';
 import {readData, refresh, history} from './market.mjs';
 import {screenRule} from './advisor.mjs';
-import {getBook,mutate,inspect,riskFor,preview} from './tracking.mjs';
+import {pool} from './pool.mjs';
+import {getBook,mutate,inspect,riskFor,preview,scanEntry} from './tracking.mjs';
 
 const host='127.0.0.1:17863';
 const origin='http://'+host;
@@ -13,6 +14,7 @@ let updating=null;
 let lastRefresh=0;
 pages.set('/watch.mjs','watch.mjs');
 pages.set('/value.mjs','value.mjs');
+pages.set('/picks.mjs','picks.mjs');
 
 async function update() {
   if (updating) return updating;
@@ -42,7 +44,7 @@ const server=createServer(async(req,res)=>{
       res.writeHead(200,{'Content-Type':type+'; charset=utf-8'});
       return res.end(body);
     }
-    if (req.method==='GET' && url.pathname==='/ping') return json(200,{app:'jianwei-fund',version:'2.2.1'});
+    if (req.method==='GET' && url.pathname==='/ping') return json(200,{app:'jianwei-fund',version:'2.4.1'});
     if (req.method!=='POST' || req.headers.origin!==origin || req.headers['content-type']!=='application/json')
       return json(403,{error:'请求来源无效'});
     req.setEncoding('utf8');
@@ -69,6 +71,14 @@ const server=createServer(async(req,res)=>{
       }
       case '/record': return json(200,await mutate(input,()=>market));
       case '/inspect': return json(200,await inspect(input.code,market));
+      case '/pool': return json(200,await pool(market,input));
+      case '/entry': {
+        const snapshot=market,rev=getBook().revision;
+        if(input.fetched!==undefined&&input.fetched!==snapshot.fetched)throw Error('快照已变化，请刷新页面。');
+        const result=await scanEntry(input,snapshot);
+        if(snapshot!==market||rev!==getBook().revision)throw Error('净值或跟踪记录已变化，请刷新页面。');
+        return json(200,result);
+      }
       default: return json(404,{error:'页面不存在'});
     }
   } catch(e) {
@@ -78,7 +88,7 @@ const server=createServer(async(req,res)=>{
   }
 });
 function open() {
-  console.log('Jianwei Fund V2.2.1  '+origin+'    Ctrl+C to stop');
+  console.log('Jianwei Fund V2.4.1  '+origin+'    Ctrl+C to stop');
   if (process.argv.includes('--open')) spawn('explorer.exe',[origin],{detached:true,stdio:'ignore'}).unref();
 }
 server.on('error',async e=>{

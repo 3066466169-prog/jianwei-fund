@@ -5,6 +5,7 @@ import {readData,saveData,history} from './market.mjs';
 import {curve} from './ui/core.mjs';
 import {analyze,model} from './advisor.mjs';
 import {estimate,profile,guidance} from './research/value.mjs';
+import {liveFeature} from './research/entry-features.mjs';
 
 let book=await readData('journal')||{revision:0,items:{}};
 let saving=false;
@@ -20,6 +21,31 @@ export async function riskFor(f,market){
   return evaluateFund(f,await history(f),pack);
 }
 
+let nextRequest=0;
+async function pace(){
+ const now=Date.now(),start=Math.max(now,nextRequest);
+ nextRequest=start+480;
+ if(start>now)await new Promise(resolve=>setTimeout(resolve,start-now));
+}
+// A scan and an individual review use the same series, risk band and drawdown.
+function assess(f,points,person,limit,fallbackAlert=false){
+ const value=estimate(points,f,person),short=evaluateFund(f,points,pack);
+ const alert=value.signal?value.signal.draw<=-limit:fallbackAlert;
+ return {value,short,alert,guard:guidance(person,{value,short,alert})};
+}
+export async function scanEntry(input,market){
+ const f=market?.funds.find(x=>x.code===input.code);
+ if(!fresh(f,market))throw Error('净值日期过旧或未对齐，请更新。');
+ const person=profile(input.profile,f);
+ if(person.status!=='未持有'||person.liquidity!=='可继续观察'||person.buy===null||person.sell===null)
+  throw Error('筛选前请确认闲置资金和模拟费率。');
+ const points=await history(f,pace);
+ const limit=book.items[f.code]?.active?book.items[f.code].limit:10;
+ const {value,short,guard}=assess(f,points,person,limit);
+ return {date:f.date,limit,level:short.level,signal:value.signal,check:value.check,fit:value.fit,
+  unavailable:value.unavailable||short.unavailable,decision:guard.decision};
+}
+
 export function metrics(f,points,entry){
   const end=points.at(-1);
   if(!end || end[0]!==f.date || Math.abs(end[1]-f.nav)>0.00011 || points.length<61)
@@ -28,7 +54,8 @@ export function metrics(f,points,entry){
   const path=curve(window,window[0][0]);
   const peak=Math.max(...path.series.map(p=>p.value));
   const round=n=>Math.round(n*100)/100;
-  const draw=round(100*((100+path.total)/(100+peak)-1));
+  const feature=liveFeature(f,points);
+  const draw=feature?.draw??round(100*((100+path.total)/(100+peak)-1));
   const ret=n=>round(curve(window,window.at(-n-1)[0]).total);
   const since=date=>{
     if(date===f.date)return 0;
@@ -37,32 +64,38 @@ export function metrics(f,points,entry){
   const change=since(entry.start);
   const last=entry.reports.at(-1);
   const delta=last?since(last.facts.date):null;
-  return {date:f.date,nav:f.nav,span:window.length-1,r20:ret(20),r60:ret(60),
+  return {date:f.date,nav:f.nav,span:window.length-1,r20:feature?.r20??ret(20),r60:feature?.r60??ret(60),
     current:draw,worst:round(path.drawdown),start:entry.start,tracked:change===null?null:round(change),
     sinceLast:delta===null?null:round(delta),alert:draw<=-entry.limit};
 }
 
+function outcomesFor(entry,points){
+  const outcomes={};
+  for(const report of entry.reports){
+    if(report.facts.short?.level||report.facts.value?.signal)outcomes[report.id]=report.outcome??settle(points,report);
+  }
+  return outcomes;
+}
 export async function inspect(code,market){
   const entry=book.items[code];
   if(!entry?.active)throw Error('请先加入跟踪。');
   const f=market.funds.find(x=>x.code===code);
   if(!fresh(f,market))throw Error('数据过旧或净值日未对齐，请先更新净值。');
   const points=await history(f);
-  const outcomes={};
-  for(const report of entry.reports){
-    if(report.facts.short?.level)outcomes[report.id]=report.outcome??settle(points,report);
-  }
-  return {...metrics(f,points,entry),short:evaluateFund(f,points,pack),outcomes};
+  return {...metrics(f,points,entry),short:evaluateFund(f,points,pack),outcomes:outcomesFor(entry,points)};
 }
 
 export async function preview(input,market){
   const f=market.funds.find(x=>x.code===input.code);
   if(!f||!book.items[input.code]?.active||book.revision!==input.revision)throw Error('记录已变动，请刷新页面后重试。');
+  if(!fresh(f,market))throw Error('数据过旧或净值日未对齐，请先更新净值。');
   const person=profile(input.profile,f);
-  const {outcomes,...facts}=await inspect(f.code,market);
-  facts.value=estimate(facts.short,f,person);
-  const guard=guidance(person,facts);
-  return {person,guard,outcomes,facts};
+  const entry=book.items[f.code],points=await history(f);
+  if(book.revision!==input.revision)throw Error('记录已变动，请刷新页面后重试。');
+  const stats=metrics(f,points,entry);
+  const {guard,...assessment}=assess(f,points,person,entry.limit,stats.alert);
+  const facts={...stats,...assessment};
+  return {person,guard,outcomes:outcomesFor(entry,points),facts};
 }
 
 function previous(entry){

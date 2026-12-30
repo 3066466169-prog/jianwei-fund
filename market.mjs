@@ -147,7 +147,7 @@ async function latestPoints(fund){
 }
 
 const pending = new Map();
-export async function history(fund) {
+export async function history(fund,beforeDownload) {
   const key=fund.code;
   const current=pending.get(key);
   if(current){
@@ -158,6 +158,7 @@ export async function history(fund) {
   const task = (async()=>{
     const saved=await readData(key).catch(()=>null);
     if (aligned(saved,fund)) return saved;
+    if(beforeDownload)await beforeDownload();
     const points=await latestPoints(fund);
     await saveData(key,points);
     return points;

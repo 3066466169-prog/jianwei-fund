@@ -1,5 +1,7 @@
 import {groups,periods,presets,defaultRule,prepare,applyWeights,curve,validate} from './core.mjs';
 import {makeTracker,riskPanel} from './watch.mjs';
+import {makePicks} from './picks.mjs';
+import {scanProfile,scanContext,exampleFees} from './value.mjs';
 const $=id=>document.getElementById(id);
 const html=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const icons={
@@ -75,19 +77,23 @@ function badges(){
 }
 function navigate(){
   if (!market) return;
-  view=['saved','compare','watch'].includes(location.hash.slice(1))?location.hash.slice(1):'home';
-  $('title').textContent={home:'基金筛选',saved:'我的自选',compare:'基金对比',watch:'跟踪策略'}[view];
-  document.querySelectorAll('nav button').forEach(el=>el.classList.toggle('on',el.dataset.page===view));
+  view=['saved','compare','watch','buy'].includes(location.hash.slice(1))?location.hash.slice(1):'home';
+  $('title').textContent={home:'基金筛选',saved:'我的自选',compare:'基金对比',watch:'跟踪策略',buy:'买入信号'}[view];
+  document.querySelectorAll('nav button').forEach(el=>el.classList.toggle('on',el.dataset.page===(view==='buy'?'home':view)));
+  $('openPicks').hidden=view!=='home';
+  $('returnHome').hidden=view!=='buy';
   $('filters').hidden=view!=='home';
   $('agent').hidden=view!=='home';
-  $('screen').hidden=['compare','watch'].includes(view);
+  $('batch').hidden=!['home','saved'].includes(view);
+  $('screen').hidden=['compare','watch','buy'].includes(view);
   $('watch').hidden=view!=='watch';
   $('comparison').hidden=view!=='compare';
   if(view!=='compare') $('comparison').innerHTML='';
-  $('keyword').value='';
+  if(view!=='buy')$('keyword').value='';
   $('listTitle').textContent=view==='home'?'筛选结果':'已收藏';
   page=1;
-  syncControls();
+  if(view!=='buy'||!$('subtype').options.length)syncControls();
+  picks.navigate(view);
   render();
   window.scrollTo(0,0);
 }
@@ -149,9 +155,11 @@ function nameCell(f){
 }
 function render(){
   badges();
+  if(view==='buy')return picks.update();
   if(view==='watch')return tracker.render();
   if(view==='compare')return comparePage();
   rows=filtered();
+  picks.update();
   const absent=view==='saved'?saved.size-[...saved].filter(c=>lookup.has(c)).length:0;
   $('count').textContent=fmt(rows.length)+' 只'+(absent?' · '+absent+' 只暂缺数据':'');
   $('export').disabled=!rows.length;
@@ -190,7 +198,7 @@ document.addEventListener('click',e=>{
   if(d.fund){
     $('matches').hidden=true;
     $('search').value='';
-    detail(lookup.get(d.fund));
+    detail(lookup.get(d.fund),picks.context(d.fund));
   }
 });
 $('search').oninput=$('search').onfocus=()=>{
@@ -219,6 +227,48 @@ function show(content){
   $('dialog').showModal();
   $('dialog').scrollTop=0;
 }
+$('batch').onclick=()=>{
+ const list=rows.slice((page-1)*size,page*size);
+ if(!list.length)return toast('当前页没有基金');
+ show('<h2>本页买入判断 · '+list.length+' 只</h2><p>按当前页逐只核对净值，买入信号排在前面。仅模拟未持有、可闲置到期的资金。已跟踪的基金使用个人提醒线，其余用 10%。</p>'+
+  '<div class="vForm"><label>持有期<select id="scanH"><option value="10">短期 · 10 期</option><option value="60" selected>中期 · 60 期</option></select></label>'+
+  '<label>模拟申购费率（%）<input type="number" step="any" min="0" max="99" id="scanBuy" required value="0.15"></label>'+
+  '<label>模拟赎回费率（%）<input type="number" step="any" min="0" max="99" id="scanSell" required value="0.5"></label></div>'+
+  '<small>统一费率仅用于比较，默认值为示例，实际费率需按产品和期限核对。实验规则不保证盈利。仅请求公开净值，不调用 Agent，不改动持仓。</small>'+
+  '<div class="dialogline"><button id="scanRun" class="primary">按未持有且资金闲置模拟</button><b id="scanCount" role="status"></b></div><div id="scanList"></div>');
+ const panel=$('scanList'),count=$('scanCount'),run=$('scanRun');
+ const inputs=['scanH','scanBuy','scanSell'].map($);
+ for(const i of inputs)i.oninput=()=>{panel.replaceChildren();count.textContent='';};
+ inputs[0].onchange=()=>{inputs[2].value=exampleFees(Number(inputs[0].value)).sell;};
+ run.onclick=async()=>{
+  if(!inputs.every(i=>i.reportValidity()))return;
+  const [horizon,buy,sell]=inputs.map(i=>Number(i.value));
+  for(const el of [...inputs,run])el.disabled=true;
+  panel.replaceChildren();
+  let done=0,yes=0,errors=0;
+  for(const f of list){
+   if(!panel.isConnected)return;
+   count.textContent='核对 '+(done+1)+' / '+list.length+'　买入 '+yes;
+   let label,why,scan;
+   try{
+    const profile=scanProfile(f,{horizon,buy,sell});
+    const r=await post('entry',{code:f.code,profile});
+    scan=scanContext(profile,r);
+    label=r.decision.action;why=r.decision.why+' 回撤提醒线 '+r.limit+'%。';
+   }catch(e){label='数据不可用';why=e.message;errors++;}
+   if(!panel.isConnected)return;
+   const row=document.createElement('details');
+   row.className='scanResult'+(label==='买入'?' pass':'');
+   row.innerHTML='<summary><b>'+html(label)+'</b>　'+html(f.name)+' · '+f.code+'</summary><p>'+html(why)+'</p><button>查看基金</button>';
+   row.querySelector('button').onclick=()=>detail(f,scan);
+   if(label==='买入'){yes++;panel.prepend(row);}else panel.append(row);
+   done++;
+   await new Promise(resolve=>setTimeout(resolve,420));
+  }
+  count.textContent='买入 '+yes+'　不买入 '+(done-yes-errors)+'　异常 '+errors;
+  for(const el of [...inputs,run])el.disabled=false;
+ };
+};
 $('close').onclick=()=>$('dialog').close();
 $('dialog').onclose=()=>{
   $('body').innerHTML='';
@@ -278,7 +328,7 @@ function rangeArea(){
   return '<div class="range">'+[3,6,12,36].map(n=>'<button data-months="'+n+'" class="'+(span===n?'on':'')+'">近'+(n<12?n+'月':n/12+'年')+'</button>').join('')+
     '</div><div class="plot muted">正在核对历史净值…</div>';
 }
-function detail(f){
+function detail(f,scan){
   show('<h2>'+html(f.name)+'</h2><p>'+f.code+'　'+html(f.type)+'　成立于 '+(f.since||'未知')+'</p>'+
     '<div class="panel">单位净值 <strong>'+f.nav.toFixed(4)+'</strong>　'+colored(f.returns[0])+'　'+f.date+'　·　同类分 <strong>'+(f.score?.toFixed(1)??'—')+'</strong>'+
     '<p>近 3 月 / 6 月 / 1 年 / 3 年同类百分位　'+f.ranks.map(v=>v==null?'—':v.toFixed(1)).join(' / ')+'</p></div>'+
@@ -296,7 +346,7 @@ function detail(f){
   update();
   $('saveOne').onclick=()=>{toggle(saved,f.code,'saved');update();if(view!=='compare')render();else badges();};
   $('addOne').onclick=()=>{toggle(compare,f.code,'compare');update();if(view!=='compare')render();else badges();};
-  $('followOne').onclick=()=>tracker.follow(f.code);
+  $('followOne').onclick=()=>tracker.follow(f.code,scan);
   loadChart([f]);
 }
 function comparePage(){
@@ -394,6 +444,7 @@ function plotChart(lines,canvas){
   chartResize.observe(canvas);paint();
 }
 const tracker=makeTracker({$,post,html,colored,show,toast,fund:code=>lookup?.get(code),saved,detail});
+const picks=makePicks({$,post,html,colored,nameCell,saved,filtered,market:()=>market,fund:code=>lookup.get(code),follow:tracker.follow});
 function autoUpdate(){
   if(!market||!tracker.enabled()||document.hidden||$('dialog').open||$('refresh').disabled||tracker.pending()||document.activeElement.matches('input,textarea,select'))return;
   const now=new Date(Date.now()+8*3600000);

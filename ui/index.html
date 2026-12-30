@@ -15,9 +15,32 @@
 </div></header>
 <main class="wrap">
   <div class="heading"><div><h1 id="title">基金筛选</h1><div id="meta">正在读取本地基金库…</div></div>
-    <div class="actions"><button id="refresh"><span data-icon="sync"></span>更新净值</button><button id="agent" class="primary"><span data-icon="spark"></span>Agent 策略</button></div>
+    <div class="actions"><button id="refresh"><span data-icon="sync"></span>更新净值</button><button id="agent"><span data-icon="spark"></span>Agent 筛选</button><button id="batch">本页买入判断</button><button id="openPicks" class="primary" data-page="buy">只看买入信号</button><button id="returnHome" data-page="home" hidden>返回基金筛选</button></div>
   </div>
   <div id="notice" hidden></div>
+  <section id="picks" class="card" hidden>
+    <div class="watchHead">
+      <h2>买入候选 <span class="label" id="pickNumber">核对中</span></h2>
+      <div class="options">
+        <select id="pickScope" aria-label="候选范围"><option value="all">全库 · 跨页</option><option value="filter">当前筛选 · 全部页</option><option value="saved">我的自选 · 全部页</option></select>
+        <select id="pickH" aria-label="模拟期限"><option value="60">中期 · 60 期</option><option value="10">短期 · 10 期</option></select>
+        <button id="pickFees" aria-expanded="false">模拟费率</button>
+      </div>
+    </div>
+    <div id="feeSettings" class="dialogline" hidden>
+      <label>申购 % <input id="pickBuy" value="0.15" type="number" min="0" max="99.99" step="any" required></label>
+      <label>赎回 % <input id="pickSell" value="0.5" type="number" min="0" max="99.99" step="any" required></label>
+      <button id="pickApply">按填写费率重算</button>
+    </div>
+    <p id="pickNote"></p>
+    <div id="pickList"></div>
+    <div class="watchHead pickFoot"><div><strong id="pickStatus" role="status"></strong><small id="pickStats"></small></div>
+      <div class="actions"><button id="pickExpand" hidden></button><button id="pickNext" hidden>继续筛选</button><button id="pickAll" hidden>查完剩余</button><button id="pickPause" hidden>暂停</button></div>
+    </div>
+    <details id="pickInfo"><summary>筛选依据与限制</summary><p>只覆盖同日披露的部分股票指数 A/C、股票型 A 和偏股混合 A。先排除在本次费率下无法通过的类别，再优先核对本地有缓存的基金，其他按近期表现和类型交替查找。首批最多核对 60 只，找到 10 只后优先完成本批缓存。可继续查找或查完剩余，未查的没有结论。</p>
+    <p>近 20 和 60 期均上涨，波动不超过训练中位数，10 期回撤风险非高档，当前回撤未触及跟踪提醒线（默认 10%）。训练、复测的同档费后均值均为正，复测盈利频率过半。先按风险档，再按当前回撤较小和日波动较低排列。相似指数可能重复。</p>
+    <p>同档统计来自 2025–26 年复测，规则设计用过这段数据，不能当作单只未来盈利概率。假设未持有、资金闲置至期末。统一费率仅作示例，未核实申购状态和个人适用费率。不会自动交易或调用云端 Agent。</p><p id="pickIssues"></p></details>
+  </section>
   <div id="screen" hidden>
     <section class="card filters" id="filters">
       <div class="filterrow"><label>基金类型</label><div class="options" id="groups"></div></div>

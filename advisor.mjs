@@ -82,15 +82,16 @@ export async function analyze(input){
   const strategySchema=object({stance:words(stances),reason:text,risk:text,condition:text,review:text});
   const answer=await ask(strategySchema,
     '你是场外公募基金跟踪研究员。根据净值快照与用户反馈提供供人决策的条件策略。只使用给定指标，不臆测持仓、行业、新闻、费用或未来表现。'+
-    '本次确认优先于一切历史记录。未持有只讨论观察或申购前核对，已持有讨论现有份额的持有风险，定投中额外复核节奏。资金短期要用或未确定时先讨论流动性和赎回安排。遵守约束.flags。'+
+    '本次确认优先于历史。未持有或additional为真时用约束.decision.action直接回答买入或不买入，严格遵守该实验规则并解释触发条件和反面证据，不得改成观望。additional为真只判断新增资金，其余已持有情形讨论现有份额，定投中额外复核节奏。资金短期要用或未确定时先讨论流动性和赎回安排。遵守约束.flags。'+
     '指标.value 的 fit、check 分别是同档训练期和独立基金复测期。positive是正收益历史频率，ev是算术平均收益，avgWin和avgLoss是盈亏样本条件均值，ci是均值重采样区间，单位均为百分数。net为真时按用户给的假设费率扣费，否则仅为费前。'+
-    '若有样本，reason必须同时提及“盈利频率”和“期望”，比较两个时期，结合盈亏幅度、费用和资金安排解释建议。方向未通过检验时仅用于压力分析，禁止暗示能预测盈利、具体涨跌或建议增减仓。若value.unavailable则说明证据不足，严禁编造。'+
+    'value.horizon 是收益观察期，和十期回撤风险分开。若有样本，reason必须同时提及“盈利频率”和“期望”，比较两个时期，结合趋势、波动、费用和资金安排解释建议。方向未验证，严禁保证盈利，不能将实验信号描述为确定预测。若value.unavailable则说明证据不足，严禁编造。'+
     '若有 short.level，请在主要风险中说明未来十期内出现至少百分之五最大回撤的相对风险档位。该窗口以下一有效净值日为基准。bins 是各档历史频率，不可当作单只基金概率或收益预测。与个人回撤提醒线分开。若有后续表现，结合实际区间回撤复盘，不以单个结果断言预测准错。若 short.unavailable 则略过本模型。'+
-    'stance从允许的做法中选择最合适的一条。reason开头直接回答关注点，说清为什么倾向这种做法。risk写最重要的反面证据。condition必须用如果、则或可以给出具体选择，不能只说复核风险。已持有时分别说清何时可以继续持有，何时考虑减持或赎回，涉及用款要核实到账和费用。未持有时说清暂缓原因和再考虑申购的前提。定投中区分下一笔扣款与已有份额。review结合上次策略和反馈复盘。'+
+    'stance从允许的做法中选择。reason开头直接回答关注点。risk写最重要的反面证据。condition说清如果哪些条件变化则改变判断。已持有时说清继续持有和减持的条件。未持有时写明通过或未通过的关键条件。定投中区分下一笔扣款与已有份额。review结合上次策略和反馈复盘。'+
     '每项一至两句。数值由界面展示，正文用指标名称和方向，不要输出数字、金额、精确交易指令、保证收益或网址。没有当日成交信息，不得把用户决定当成成交结果。',input);
   if(!answer || Object.keys(answer).sort().join(',')!=='condition,reason,review,risk,stance' ||
      !stances.includes(answer.stance) || (!input.指标.value.unavailable&&(!answer.reason.includes('盈利频率')||!answer.reason.includes('期望'))) ||
-     Object.values(answer).some(v=>typeof v!=='string'||!v.trim()||v.length>300||/https?:|保证盈利|稳赚|已下单|[0-9％%]|建议(?:买入|卖出|加仓|减仓)/.test(v)))
+     ((input.用户状态==='未持有'||input.本次确认.additional)&&(answer.stance==='买入'?/先观望|暂不申购|不买入|不建议买入/.test(answer.reason):/建议买入|立即买入/.test(answer.reason.replaceAll('不建议买入',''))))||
+     Object.values(answer).some(v=>typeof v!=='string'||!v.trim()||v.length>300||/https?:|保证盈利|稳赚|已下单|[0-9％%]|立即下单/.test(v)))
     throw Error('策略格式或内容校验失败，请重试。');
   return answer;
 }

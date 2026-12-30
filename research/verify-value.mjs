@@ -1,7 +1,7 @@
 import {readFile} from 'node:fs/promises';
 import {gunzipSync} from 'node:zlib';
 import assert from 'node:assert/strict';
-import {scenario,profile,estimate} from './value.mjs';
+import {scenario,profile} from './value.mjs';
 import {settle,evaluateFund} from './short.mjs';
 const read=p=>readFile(new URL(p,import.meta.url));
 const pack=JSON.parse(await read('value-model.json'));
@@ -28,9 +28,11 @@ for(const line of rows){
  const replay=settle(series,{facts:{short,date}});
  assert.equal(replay.entry,entry);assert.equal(replay.exit,exit);
  assert(Math.abs(replay.gain-r)<=.005001&&Math.abs(replay.dd-d)<=.005001);
- const p={status:'未持有',liquidity:'短期用钱',buy:0,sell:null,code,date,nav:f.nav};
- assert.equal(estimate(short,f,profile(p,f)).net,false);
- assert.equal(estimate(short,f,{...p,sell:0}).net,true);
+ // Replay this historical experiment against its own bands, not the new entry model.
+ const p={status:'未持有',liquidity:'短期用钱',buy:0,sell:null,code,date,nav:f.nav,horizon:10};
+ assert.equal(profile(p,f).sell,null);
+ assert.equal(profile({...p,sell:0},f).sell,0);
+ assert.equal(scenario(pack.groups[type].bands[band],1).n,pack.groups[type].bands[band].n);
  for(const invalid of [{status:'仅观察'},{liquidity:''},{buy:-1},{sell:100},{code:'bad'},{nav:0},{date:''},{buy:1,status:'已持有'}])
   assert.throws(()=>profile({...p,...invalid},f));
 }
